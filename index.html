@@ -292,15 +292,16 @@ function flowCard(k){
   const[y,m]=k.split('-').map(Number),pv=new Date(y,m-2,1),pn=BUL[pv.getMonth()],mn=BUL[m-1];
   const carry=calc({...S,tx:S.tx.filter(t=>t.date<`${k}-01`)}).total;
   const ml=S.tx.filter(t=>t.date.slice(0,7)===k),inc=sumT(ml,'inc'),ex=sumT(ml,'exp'),iv=sumT(ml,'inv'),wd=sumT(ml,'wd');
-  const tot=carry+inc,left=calc({...S,tx:S.tx.filter(t=>t.date<=`${k}-31`)}).total,used=tot-left;
+  const tot=carry+inc+wd,left=calc({...S,tx:S.tx.filter(t=>t.date<=`${k}-31`)}).total,used=tot-left;
   const pct=tot>0?Math.max(0,Math.min(100,used/tot*100)):0,cur=k===today().slice(0,7);
   return `<div class="card"><div class="h">Uang ${mn} ${y}<small>sisa lama + masuk baru</small></div>
    <div class="frow"><span>🌙 Sisa bulan lalu <small class="mut">(${pn})</small></span><b>${fmt(carry)}</b></div>
    <div class="frow"><span>⬇️ Uang masuk ${mn}</span><b style="color:var(--inc)">+ ${fmt(inc)}</b></div>
+   ${wd?`<div class="frow"><span>💸 Dari tarik invest</span><b style="color:var(--inc)">+ ${fmt(wd)}</b></div>`:''}
    <div class="ftot"><span>💰 Total uang tersedia</span><b>${fmt(tot)}</b></div>
    <div class="bar ${pct>=90?'over':pct>=70?'warn':''}"><i style="width:${pct}%"></i></div>
    <div style="display:flex;justify-content:space-between;gap:10px;margin:7px 0 4px;font-size:13px;color:var(--mute);font-weight:700"><span>Terpakai ${Math.round(pct)}%</span><b style="color:var(--ink)">${cur?'Sisa sekarang':'Sisa akhir bulan'} ${fmt(left)}</b></div>
-   ${ex?`<div class="frow sub"><span>⬆️ Pengeluaran</span><span style="color:var(--exp)">− ${fmt(ex)}</span></div>`:''}${iv?`<div class="frow sub"><span>📈 Setor invest (terpisah)</span><span>− ${fmt(iv)}</span></div>`:''}${wd?`<div class="frow sub"><span>💸 Tarik invest</span><span>+ ${fmt(wd)}</span></div>`:''}</div>`;
+   ${ex?`<div class="frow sub"><span>⬆️ Pengeluaran</span><span style="color:var(--exp)">− ${fmt(ex)}</span></div>`:''}${iv?`<div class="frow sub"><span>📈 Setor invest (terpisah)</span><span>− ${fmt(iv)}</span></div>`:''}</div>`;
 }
 function renderHome(){
   const c=calc(S),mk=today().slice(0,7),ml=S.tx.filter(t=>t.date.slice(0,7)===mk);
@@ -470,7 +471,7 @@ function drawSheet(){
     <div class="set"><span>Simpan cadangan<small>File JSON, kirim ke Drive/WhatsApp</small></span><button class="btn ghost" data-act="backup">Cadangan</button></div>
     <div class="set"><span>Pulihkan cadangan<small>Menimpa data sekarang</small></span><button class="btn ghost" data-act="restore">Pilih file</button></div>
     <div class="set"><span>Kategori<small>Ubah emoji, nama, hapus</small></span><button class="btn ghost" data-act="cats">Kelola</button></div>
-    <div class="set"><span>Versi aplikasi<small>v6 · kotak sisa bulan lalu + uang masuk</small></span><span class="mut">6</span></div>
+    <div class="set"><span>Versi aplikasi<small>v7 · tarik invest masuk ke total uang tersedia</small></span><span class="mut">7</span></div>
     <div class="set"><span>Hapus semua data<small>${S.tx.length} transaksi, ${S.accounts.length} saldo</small></span><button class="btn danger" data-act="wipe">${confirmT.wipe?'Yakin?':'Hapus'}</button></div>`}
   else if(d.form==='cats'){title='Kategori';
     body=`<div class="seg"><button class="${d.k==='exp'?'on':''}" data-pick data-ctx="sheet" data-f="k" data-v="exp">Pengeluaran</button><button class="${d.k==='inc'?'on':''}" data-pick data-ctx="sheet" data-f="k" data-v="inc">Pemasukan</button></div>

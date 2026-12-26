@@ -152,14 +152,25 @@ input,select{font:inherit;color:inherit}
 .mrow{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px dashed var(--line);font-weight:800}
 .mrow:last-child{border-bottom:0}
 svg text{font-family:var(--f)}
+.pcard{background:var(--card);border-radius:22px;padding:14px;margin-bottom:12px;box-shadow:0 2px 0 var(--line)}
+.ph{display:flex;align-items:center;gap:10px}.ph .emo{width:42px;height:42px;font-size:22px;flex:none}.ph b{font-size:16px;font-weight:900;display:block}.ph small{color:var(--mute);font-weight:700;font-size:12.5px}
+.pchips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 2px}.pchips span{background:var(--soft);border-radius:99px;padding:5px 10px;font-size:12.5px;font-weight:800}
+.pwarn{background:var(--ys);border-radius:14px;padding:9px 12px;margin:8px 0 0;font-size:13px;font-weight:800;line-height:1.4}
+.pwarn.bad{background:#D9432B22;color:var(--exp)}.pwarn.ok{background:var(--gs);color:var(--gd)}
+.pacts{display:flex;gap:8px;margin-top:10px}.pacts button{flex:1;padding:10px;border-radius:14px;background:var(--soft);font-weight:800;font-size:13.5px}
+.pp{font-size:13px;font-weight:800;line-height:1.5;margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--soft);min-height:20px}
+.pp:empty{display:none}
+.chip[disabled]{opacity:.4}
+
 </style>
 </head>
 <body>
 <header class="top">
   <div class="brand"><img src="icon-192.png" alt="" width="34" height="34"><span>Dompet Bambu</span></div>
-  <div style="display:flex;gap:8px"><button class="gear" data-act="tt" id="tt" aria-label="Ganti tema">🌙</button><button class="gear" data-act="settings" aria-label="Pengaturan">⚙️</button></div>
+  <div style="display:flex;gap:8px"><button class="gear" data-act="porsi" aria-label="Porsi">🥧</button><button class="gear" data-act="tt" id="tt" aria-label="Ganti tema">🌙</button><button class="gear" data-act="settings" aria-label="Pengaturan">⚙️</button></div>
 </header>
 <div id="pager">
+  <section class="panel" id="p-porsi"></section>
   <section class="panel" id="p-home"></section>
   <section class="panel" id="p-trf"></section>
   <section class="panel" id="p-inv"></section>
@@ -210,9 +221,9 @@ function parseMoney(raw){
 }
 
 /* ---------- data ---------- */
-function fresh(){return{accounts:[{id:'a1',name:'Bank',emo:'🏦',open:0},{id:'a2',name:'Dompet',emo:'👛',open:0}],tx:[],cats:{exp:DEFC.exp.map(([n,e])=>({n,e})),inc:DEFC.inc.map(([n,e])=>({n,e}))},invOpen:0,last:'a1',theme:'auto'}}
+function fresh(){return{accounts:[{id:'a1',name:'Bank',emo:'🏦',open:0},{id:'a2',name:'Dompet',emo:'👛',open:0}],tx:[],cats:{exp:DEFC.exp.map(([n,e])=>({n,e})),inc:DEFC.inc.map(([n,e])=>({n,e}))},invOpen:0,last:'a1',theme:'auto',porsi:{items:[]}}}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.accounts)&&Array.isArray(d.tx))return Object.assign(fresh(),d)}catch(e){}return fresh()}
-let S=load();
+let S=load();if(!S.porsi||!Array.isArray(S.porsi.items))S.porsi={items:[]};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const mq=window.matchMedia?matchMedia('(prefers-color-scheme: dark)'):null;
 function curTheme(){return S.theme==='dark'||(S.theme!=='light'&&mq&&mq.matches)?'dark':'light'}
@@ -368,9 +379,111 @@ function renderInv(){
     ${ks.length?ks.map(k=>`<div class="mrow"><span>${BUL[+k.slice(5)-1]} ${k.slice(0,4)}</span><span style="text-align:right"><b style="color:var(--inv)">${fmt(mon[k].s)}</b>${mon[k].w?`<small class="mut" style="display:block">Tarik ${fmt(mon[k].w)}</small>`:''}</span></div>`).join(''):`<div class="empty" style="padding:8px">Belum ada setoran.</div>`}</div>
    <div class="card"><div class="h">Riwayat invest</div>${iv.length?iv.slice(0,30).map(t=>`<div class="mut" style="margin:6px 2px 0">${dlong(t.date)}</div>${txRow(t)}`).join(''):`<div class="empty" style="padding:8px">Belum ada riwayat.</div>`}</div></div>`;
 }
+
+/* ---------- porsi (amplop virtual) ---------- */
+const pItems=()=>S.porsi.items;
+const pAlloc=p=>Object.entries(p.src||{}).reduce((a,[k,v])=>a+(S.accounts.some(x=>x.id===k)?v:0),0);
+const pUsed=(p,mk)=>S.tx.filter(t=>t.t==='exp'&&t.date.slice(0,7)===mk&&(p.cats||[]).includes(t.cat)).reduce((a,t)=>a+t.amt,0);
+const gapOf=(tg,al,nm)=>tg>al?`Kurang ${fmt(tg-al)} untuk porsi ${nm}`:tg<al?`Lebih ${fmt(al-tg)} dari target porsi ${nm}`:'';
+function pClean(x){const its=x&&Array.isArray(x.items)?x.items:[],ids=new Set(S.accounts.map(a=>a.id));
+  return{items:its.map(p=>({id:String(p.id||uid()),name:String(p.name||'').slice(0,20),emo:String(p.emo||'🥧').slice(0,4),target:Math.max(0,Math.round(Number(p.target)||0)),cats:Array.isArray(p.cats)?p.cats.map(c=>String(c).slice(0,30)):[],src:Object.fromEntries(Object.entries(p.src||{}).filter(([k,v])=>ids.has(k)&&Number(v)>0).map(([k,v])=>[k,Math.round(Number(v))]))})).filter(p=>p.name)}}
+function pFixFrom(d){const p=pItems().find(x=>x.id===d.fp);const a=S.accounts.find(x=>p&&p.src[x.id]>0);d.fa=a?a.id:S.accounts[0].id}
+function renderPorsi(){
+  const mk=today().slice(0,7),mn=BUL[+mk.slice(5)-1]+' '+mk.slice(0,4),c=calc(S);
+  const rows=pItems().map(p=>{const al=pAlloc(p),us=pUsed(p,mk);return{p,al,us,si:al-us}});
+  const tT=rows.reduce((a,r)=>a+r.p.target,0),tA=rows.reduce((a,r)=>a+r.al,0),tU=rows.reduce((a,r)=>a+r.us,0);
+  const rsv={};S.accounts.forEach(a=>rsv[a.id]=0);
+  rows.forEach(r=>{const f=r.al>0?Math.max(0,r.si)/r.al:0;Object.entries(r.p.src||{}).forEach(([k,v])=>{if(k in rsv)rsv[k]+=v*f})});
+  const alerts=rows.map(r=>{const g=gapOf(r.p.target,r.al,r.p.name);return g?`<div class="pwarn ${r.p.target>r.al?'':'ok'}">${r.p.target>r.al?'⚠️':'ℹ️'} ${E(g)}</div>`:''}).join('');
+  const accs=S.accounts.map(a=>{const rs=Math.round(rsv[a.id]),free=c.bal[a.id]-rs;return `<div class="acc" style="cursor:default"><span class="e">${a.emo}</span><span class="n">${E(a.name)}</span><span class="v">${fmt(c.bal[a.id])}</span><small style="display:block;font-size:11.5px;font-weight:800;color:${free<0?'var(--exp)':'var(--mute)'};margin-top:2px">${free<0?'Porsi lebih '+fmt(-free):'Cadangan porsi '+fmt(rs)}</small></div>`}).join('');
+  const pct=tA>0?Math.max(0,Math.min(100,tU/tA*100)):0;
+  const cards=rows.map(({p,al,us,si})=>{const pc=al>0?Math.min(100,us/al*100):(us>0?100:0),g=gapOf(p.target,al,p.name);
+    const srcs=S.accounts.filter(a=>p.src[a.id]>0).map(a=>`<span>${a.emo} ${E(a.name)} ${fmt(p.src[a.id])}</span>`).join('');
+    const cs=(p.cats||[]).map(n=>{const k=S.cats.exp.find(x=>x.n===n);return `<span style="background:${catColor('exp',n)}2E">${k?k.e:'🧾'} ${E(n)}</span>`}).join('');
+    return `<div class="pcard"><div class="ph"><span class="emo" style="background:var(--gs)">${p.emo}</span><div style="flex:1;min-width:0"><b>${E(p.name)}</b><small>Target ${fmt(p.target)} · teralokasi ${fmt(al)}</small></div><b style="text-align:right;color:${si<0?'var(--exp)':'var(--gd)'};font-size:15px">${si<0?'−':''}${fmt(Math.abs(si))}<small style="display:block;text-align:right">${si<0?'melebihi':'sisa'}</small></b></div>
+     <div class="bar ${pc>=90?'over':pc>=70?'warn':''}" style="margin-top:10px"><i style="width:${pc}%"></i></div>
+     <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:800;color:var(--mute);margin-top:6px"><span>Terpakai ${fmt(us)}</span><span>${Math.round(pc)}%</span></div>
+     <div class="pchips">${srcs||'<span>Belum ada dana dialokasikan</span>'}</div>${cs?`<div class="pchips" style="margin-top:4px">${cs}</div>`:''}
+     ${g?`<div class="pwarn ${p.target>al?'':'ok'}">${p.target>al?'⚠️':'ℹ️'} ${E(g)}</div>`:''}
+     <div class="pacts"><button data-act="pedit" data-id="${p.id}">✏️ Ubah</button><button data-act="pmv" data-id="${p.id}">⇄ Pindah dana</button></div></div>`}).join('');
+  $('#p-porsi').innerHTML=`<div class="in">
+   <div class="card hero" style="background:linear-gradient(145deg,#F2C94C,#E8A93B);color:#4A3A0A">${BAM}<div class="lbl" style="color:#4A3A0A">🥧 PORSI ${mn.toUpperCase()}</div><div class="big" style="color:#3A2C05">${fmt(tA-tU)}</div><span class="pill" style="background:rgba(255,255,255,.45);color:#3A2C05">sisa dari ${fmt(tA)} teralokasi</span></div>
+   ${rows.length?`<div class="two"><div class="mini"><span>🎯 Total target</span><b>${fmt(tT)}</b></div><div class="mini"><span>⬆️ Terpakai</span><b style="color:var(--exp)">${fmt(tU)}</b></div></div>`:''}
+   ${alerts?`<div class="card" style="padding:6px 14px 14px"><div class="h" style="margin-bottom:0">Info porsi</div>${alerts}</div>`:''}
+   <div class="h" style="margin:4px 4px 8px">Dana per saldo<small>uang asli tidak berubah</small></div>
+   <div class="accs ro" style="margin-bottom:14px">${accs}</div>
+   <div class="h" style="margin:4px 4px 8px">Porsi kamu<small>${mn}</small></div>
+   ${cards||`<div class="card"><div class="empty" style="padding:10px"><b>Belum ada porsi</b>Contoh: porsi Belanja Rp 450.000 dari uang tunai. Pengeluaran kategori terkait otomatis mengurangi porsi.</div></div>`}
+   <div class="acts" style="margin:0 0 12px"><button class="btn" data-act="pnew">＋ Porsi baru</button>${rows.length?`<button class="btn ghost" data-act="pmv">⇄ Pindah dana</button>`:''}</div>
+   <div class="mut" style="text-align:center;margin:10px 0 4px;line-height:1.5">Porsi hanya penanda (amplop virtual), saldo asli tidak berubah.<br>Terpakai dihitung ulang tiap bulan, target tetap.<br><button class="link" data-tab="0">Balik ke Beranda ›</button></div></div>`;
+}
+function porsiSheet(d){
+  if(d.form==='porsi'){
+    const used=new Set();pItems().filter(x=>x.id!==d.id).forEach(x=>(x.cats||[]).forEach(k=>used.add(k)));const c=calc(S);
+    return{title:d.id?'Ubah porsi':'Porsi baru',body:`<label class="lab" style="margin-top:0">Ikon</label><div class="egrid">${EMS.map(e=>`<button class="${d.emo===e?'on':''}" data-pick data-ctx="sheet" data-f="emo" data-v="${e}">${e}</button>`).join('')}</div>
+     <label class="lab">Nama porsi (misal: Belanja, Bensin, Makan)</label><input class="fld" data-ctx="sheet" data-f="name" maxlength="20" value="${E(d.name)}">
+     <label class="lab">Target porsi sebulan</label><input class="fld amtin" data-ctx="sheet" data-f="tgt" inputmode="text" autocomplete="off" placeholder="450rb" value="${E(d.tgt)}">
+     <label class="lab">Kategori pengeluaran yang memakai porsi ini</label><div class="chips">${S.cats.exp.map(k=>`<button class="chip ${d.cats.includes(k.n)?'on':''}" ${used.has(k.n)?'disabled':''} data-act="pcat" data-v="${E(k.n)}">${k.e} ${E(k.n)}</button>`).join('')}</div><div class="hint">${used.size?'Kategori yang redup sudah dipakai porsi lain.':'Boleh pilih lebih dari satu.'}</div>
+     <label class="lab">Dana porsi ini ditaruh di mana?</label>${S.accounts.map(a=>`<div class="set"><span>${a.emo} ${E(a.name)}<small>Saldo ${fmt(c.bal[a.id])}</small></span><input class="fld" style="width:132px;margin:0" data-ctx="sheet" data-f="s_${a.id}" inputmode="text" autocomplete="off" placeholder="0" value="${E(d['s_'+a.id]||'')}"></div>`).join('')}
+     <div class="pp" data-pp></div>${d.err?`<div class="err">⚠️ ${E(d.err)}</div>`:''}
+     <div class="acts">${d.id?`<button class="btn danger" data-act="pdel" style="flex:0 0 auto">${confirmT.porsi?'Yakin hapus?':'🗑 Hapus'}</button>`:''}<button class="btn" data-act="psave">Simpan</button></div>`}}
+  const its=pItems(),f=its.find(x=>x.id===d.fp),chips=(sel,fld,list)=>`<div class="chips">${list.map(([id,lab,sm])=>`<button class="chip ${sel===id?'on':''}" data-act="pm" data-f="${fld}" data-v="${id}">${lab}${sm?`<small>${sm}</small>`:''}</button>`).join('')}</div>`;
+  const fromAcc=S.accounts.filter(a=>f&&f.src[a.id]>0).map(a=>[a.id,a.emo+' '+E(a.name),short(f.src[a.id])]);
+  return{title:'Pindah dana porsi',body:`<div class="mut" style="margin-bottom:6px">Contoh: porsi Belanja Rp 450rb dari Dompet tunai dipindah ke Bank karena harus bayar transfer.</div>
+   <label class="lab" style="margin-top:0">Dari porsi</label>${chips(d.fp,'fp',its.map(p=>[p.id,p.emo+' '+E(p.name),short(pAlloc(p))]))}
+   <label class="lab">Dari saldo</label>${fromAcc.length?chips(d.fa,'fa',fromAcc):'<div class="hint">Porsi ini belum punya dana.</div>'}
+   <label class="lab">Ke porsi</label>${chips(d.tp,'tp',its.map(p=>[p.id,p.emo+' '+E(p.name),'']))}
+   <label class="lab">Ke saldo</label>${chips(d.ta,'ta',S.accounts.map(a=>[a.id,a.emo+' '+E(a.name),'']))}
+   <label class="lab">Jumlah dipindah</label><input class="fld amtin" data-ctx="sheet" data-f="val" inputmode="text" autocomplete="off" placeholder="450rb" value="${E(d.val)}"><div class="chips" style="margin-top:6px"><button class="chip" data-act="pmall">Semua (${fmt(f&&f.src[d.fa]||0)})</button></div>
+   <div class="pp" data-pp></div>${d.err?`<div class="err">⚠️ ${E(d.err)}</div>`:''}<div class="acts"><button class="btn" data-act="psavemv">Pindahkan</button></div>`}
+}
+function pPrev(){
+  const d=drafts.sheet,el=$('[data-pp]');if(!d||!el)return;let h='';
+  if(d.form==='porsi'){
+    const tg=parseMoney(d.tgt),al=S.accounts.reduce((a,x)=>{const r=(d['s_'+x.id]||'').trim(),v=r===''?0:parseMoney(r);return a+(isNaN(v)?0:v)},0);
+    if(tg>0){const g=gapOf(tg,al,'ini');h=`Teralokasi ${fmt(al)} dari target ${fmt(tg)}<br>${g?(tg>al?'⚠️ ':'ℹ️ ')+g:'✅ Pas sesuai target'}`}else if(al>0)h=`Teralokasi ${fmt(al)}`;
+  }else if(d.form==='pmove'){
+    const v=parseMoney(d.val),f=pItems().find(x=>x.id===d.fp),t=pItems().find(x=>x.id===d.tp);
+    if(f&&t&&v>0){const fa=pAlloc(f),av=f.src[d.fa]||0;
+      if(v>av)h=`⚠️ Dana di ${E(accOf(d.fa).name)} untuk porsi ${E(f.name)} hanya ${fmt(av)}`;
+      else if(f.id===t.id)h=d.fa===d.ta?'⚠️ Asal dan tujuan sama':`Porsi ${E(f.name)} tetap ${fmt(fa)}, sumber pindah ${E(accOf(d.fa).name)} → ${E(accOf(d.ta).name)}`;
+      else{const ta=pAlloc(t),g1=gapOf(f.target,fa-v,f.name),g2=gapOf(t.target,ta+v,t.name);
+        h=`${f.emo} ${E(f.name)}: ${fmt(fa)} → ${fmt(fa-v)}${g1?`<br>⚠️ ${E(g1)}`:''}<br>${t.emo} ${E(t.name)}: ${fmt(ta)} → ${fmt(ta+v)}${g2?`<br>${t.target>ta+v?'⚠️':'ℹ️'} ${E(g2)}`:''}`}}
+  }
+  el.innerHTML=h;
+}
+function savePorsi(){
+  const d=drafts.sheet,name=d.name.trim(),tg=parseMoney(d.tgt);
+  if(!name)return fail('Nama porsi harus diisi.');
+  if(pItems().some(x=>x.id!==d.id&&x.name.toLowerCase()===name.toLowerCase()))return fail('Nama porsi sudah ada.');
+  if(!(tg>0))return fail('Target porsi belum terbaca (harus lebih dari 0). Contoh: 450rb.');
+  const src={};
+  for(const a of S.accounts){const r=(d['s_'+a.id]||'').trim();if(r==='')continue;const v=parseMoney(r);if(isNaN(v)||v<0)return fail(`Dana di ${a.name} belum terbaca.`);if(v>0)src[a.id]=v}
+  const n=clone(S),rec={id:d.id||uid(),name,emo:d.emo,target:tg,cats:[...d.cats],src};
+  if(d.id)n.porsi.items=n.porsi.items.map(x=>x.id===d.id?rec:x);else n.porsi.items.push(rec);
+  S=n;save();closeSheet();render();
+  const g=gapOf(tg,pAlloc(rec),name);toast(`Porsi ${name} tersimpan`+(g?' · '+g:''),!!g&&tg>pAlloc(rec)&&false);
+}
+function delPorsi(){
+  const d=drafts.sheet;
+  if(!confirmT.porsi){confirmT.porsi=1;drawSheet();setTimeout(()=>{if(confirmT.porsi){confirmT.porsi=0;if(drafts.sheet&&drafts.sheet.form==='porsi')drawSheet()}},3000);return}
+  confirmT.porsi=0;const n=clone(S);n.porsi.items=n.porsi.items.filter(x=>x.id!==d.id);S=n;save();closeSheet();render();toast('Porsi dihapus (transaksi tetap aman)');
+}
+function savePmove(){
+  const d=drafts.sheet,v=parseMoney(d.val),n=clone(S),f=n.porsi.items.find(x=>x.id===d.fp),t=n.porsi.items.find(x=>x.id===d.tp);
+  if(!f||!t)return fail('Pilih porsi dulu.');
+  if(!(v>0))return fail('Jumlah belum terbaca (harus lebih dari 0).');
+  if(f.id===t.id&&d.fa===d.ta)return fail('Asal dan tujuan sama, tidak ada yang dipindah.');
+  const av=f.src[d.fa]||0;if(v>av)return fail(`Dana porsi ${f.name} di ${accOf(d.fa).name} hanya ${fmt(av)}.`);
+  f.src[d.fa]=av-v;if(f.src[d.fa]<=0)delete f.src[d.fa];
+  t.src[d.ta]=(t.src[d.ta]||0)+v;
+  S=n;save();closeSheet();render();
+  const g=[f,t].filter((x,i,a)=>a.indexOf(x)===i).map(p=>gapOf(p.target,pAlloc(p),p.name)).filter(Boolean)[0];
+  toast(`Dipindah ${fmt(v)}`+(g?' · '+g:''));
+}
 function render(){
   const st=$$('.panel').map(p=>p.scrollTop);
-  renderHome();renderRiwayat();renderTrf();renderInv();
+  renderHome();renderRiwayat();renderTrf();renderInv();renderPorsi();
   $$('.panel').forEach((p,i)=>p.scrollTop=st[i]);
   updatePrevAll();
 }
@@ -471,8 +584,9 @@ function drawSheet(){
     <div class="set"><span>Simpan cadangan<small>File JSON, kirim ke Drive/WhatsApp</small></span><button class="btn ghost" data-act="backup">Cadangan</button></div>
     <div class="set"><span>Pulihkan cadangan<small>Menimpa data sekarang</small></span><button class="btn ghost" data-act="restore">Pilih file</button></div>
     <div class="set"><span>Kategori<small>Ubah emoji, nama, hapus</small></span><button class="btn ghost" data-act="cats">Kelola</button></div>
-    <div class="set"><span>Versi aplikasi<small>v7 · tarik invest masuk ke total uang tersedia</small></span><span class="mut">7</span></div>
+    <div class="set"><span>Versi aplikasi<small>v8 · halaman Porsi (amplop virtual) di kiri Beranda</small></span><span class="mut">8</span></div>
     <div class="set"><span>Hapus semua data<small>${S.tx.length} transaksi, ${S.accounts.length} saldo</small></span><button class="btn danger" data-act="wipe">${confirmT.wipe?'Yakin?':'Hapus'}</button></div>`}
+  else if(d.form==='porsi'||d.form==='pmove'){const r=porsiSheet(d);title=r.title;body=r.body}
   else if(d.form==='cats'){title='Kategori';
     body=`<div class="seg"><button class="${d.k==='exp'?'on':''}" data-pick data-ctx="sheet" data-f="k" data-v="exp">Pengeluaran</button><button class="${d.k==='inc'?'on':''}" data-pick data-ctx="sheet" data-f="k" data-v="inc">Pemasukan</button></div>
     ${S.cats[d.k].map((c,i)=>`<div class="mrow"><span style="display:flex;align-items:center;gap:10px"><span class="emo" style="width:36px;height:36px;font-size:19px;background:${catColor(d.k,c.n)}2E">${c.e}</span>${E(c.n)}</span><button class="link" data-act="editcat" data-i="${i}">✏️ Ubah</button></div>`).join('')}<div class="acts"><button class="btn ghost" data-act="editcat" data-i="-1">＋ Kategori baru</button></div>`}
@@ -487,7 +601,7 @@ function drawSheet(){
   const oldS=$('#layer .sheet'),sc=oldS?oldS.scrollTop:0;
   $('#layer').innerHTML=`<div class="ov" data-ov><div class="sheet" ${oldS?'style="animation:none"':''} role="dialog" aria-modal="true" aria-label="${title}"><div class="sh-head"><h3>${title}</h3><button class="x" data-act="close" aria-label="Tutup">✕</button></div>${body}</div></div>`;
   if(oldS){const n=$('#layer .sheet');if(n)n.scrollTop=sc}
-  updatePrev('sheet');
+  updatePrev('sheet');pPrev();
 }
 const catPrev=d=>`<span class="emo" style="background:${d.c}38">${d.e}</span><span>${E(d.n.trim()||'Nama Kategori')}</span>`;
 function dismiss(){const d=drafts.sheet;if(!d)return;if(d.parent){drafts.sheet=d.parent;confirmT={};drawSheet()}else closeSheet()}
@@ -526,7 +640,7 @@ function saveCat(){
   const d=drafts.sheet,name=d.n.trim();if(!name)return fail('Nama kategori harus diisi.');
   const list=S.cats[d.k];if(list.some((c,i)=>i!==d.i&&c.n.toLowerCase()===name.toLowerCase()))return fail('Nama kategori sudah ada.');
   const n=clone(S),rec={n:name,e:d.e,c:d.c};
-  if(d.i>=0){const old=n.cats[d.k][d.i];n.tx.forEach(t=>{if(t.t===d.k&&t.cat===old.n){t.cat=name;t.emo=d.e}});n.cats[d.k][d.i]=rec}else n.cats[d.k].push(rec);
+  if(d.i>=0){const old=n.cats[d.k][d.i];n.tx.forEach(t=>{if(t.t===d.k&&t.cat===old.n){t.cat=name;t.emo=d.e}});n.cats[d.k][d.i]=rec;if(d.k==='exp'&&n.porsi)n.porsi.items.forEach(p=>{p.cats=(p.cats||[]).map(c=>c===old.n?name:c)})}else n.cats[d.k].push(rec);
   const err=validate(n);if(err)return fail(err);
   S=n;save();render();
   const p=d.parent;if(p){if(p.form==='ei'){p.cat=name;p.emo=d.e}drafts.sheet=p;confirmT={};drawSheet()}else closeSheet();
@@ -547,6 +661,15 @@ function act(a,el){
   const k=el.dataset.k;
   switch(a){
     case'add':openSheet(newEI('exp'));break;
+    case'porsi':setTab(-1,true);break;
+    case'pnew':openSheet({form:'porsi',id:null,name:'',emo:'🛒',tgt:'',cats:[],err:''});break;
+    case'pedit':{const p=pItems().find(x=>x.id===el.dataset.id);if(!p)break;const d={form:'porsi',id:p.id,name:p.name,emo:p.emo,tgt:String(p.target),cats:[...(p.cats||[])],err:''};S.accounts.forEach(a=>{if(p.src&&p.src[a.id]>0)d['s_'+a.id]=String(p.src[a.id])});openSheet(d);break}
+    case'pcat':{const d=drafts.sheet,v=el.dataset.v,i=d.cats.indexOf(v);i>=0?d.cats.splice(i,1):d.cats.push(v);drawSheet();break}
+    case'psave':savePorsi();break;case'pdel':delPorsi();break;
+    case'pmv':{const its=pItems();if(!its.length){toast('Buat porsi dulu',true);break}const id=el.dataset.id||(its.find(x=>pAlloc(x)>0)||its[0]).id;const d={form:'pmove',fp:id,fa:'',tp:id,ta:'',val:'',err:''};pFixFrom(d);d.ta=S.accounts[0].id;openSheet(d);break}
+    case'pm':{const d=drafts.sheet;d[el.dataset.f]=el.dataset.v;if(el.dataset.f==='fp')pFixFrom(d);d.err='';drawSheet();break}
+    case'pmall':{const d=drafts.sheet,p=pItems().find(x=>x.id===d.fp);d.val=String((p&&p.src[d.fa])||0);drawSheet();break}
+    case'psavemv':savePmove();break;
     case'close':case'dismiss':dismiss();break;
     case'tt':S.theme=curTheme()==='dark'?'light':'dark';save();applyTheme();toast(S.theme==='dark'?'Tema gelap aktif':'Tema terang aktif');break;
     case'theme':S.theme=k;save();applyTheme();if(drafts.sheet&&drafts.sheet.form==='settings')drawSheet();break;
@@ -571,7 +694,7 @@ function act(a,el){
     case'wipe':{if(!confirmT.wipe){confirmT.wipe=1;drawSheet();setTimeout(()=>{if(confirmT.wipe){confirmT.wipe=0;if(drafts.sheet&&drafts.sheet.form==='settings')drawSheet()}},3000);break}confirmT.wipe=0;S=fresh();save();drafts.trf=newTrf();drafts.inv=newInv();closeSheet();render();toast('Semua data dihapus');break}
   }
 }
-function setTab(i,smooth){tab=i;$$('.nav .t').forEach(b=>b.classList.toggle('on',+b.dataset.tab===i));const p=$('#pager');p.scrollTo({left:i*p.clientWidth,behavior:smooth?'smooth':'auto'})}
+function setTab(i,smooth){tab=i;$$('.nav .t').forEach(b=>b.classList.toggle('on',+b.dataset.tab===i));const p=$('#pager');p.scrollTo({left:(i+1)*p.clientWidth,behavior:smooth?'smooth':'auto'})}
 document.addEventListener('click',e=>{
   const ov=e.target.closest('[data-ov]');if(ov&&e.target===ov){dismiss();return}
   const t=e.target.closest('[data-tab]');if(t){setTab(+t.dataset.tab,true);return}
@@ -590,6 +713,7 @@ document.addEventListener('input',e=>{
   const d=drafts[el.dataset.ctx];if(!d)return;d[el.dataset.f]=el.value;
   if(d.form==='catedit'){if(el.dataset.f==='e2'){const v=el.value.trim();if(v){const g=window.Intl&&Intl.Segmenter?[...new Intl.Segmenter().segment(v)][0].segment:Array.from(v)[0];d.e=g}}
     const c=$('[data-cnt]');if(c)c.textContent=d.n.length+'/30';const pv=$('[data-catprev]');if(pv)pv.innerHTML=catPrev(d);const sv=$('[data-sv]');if(sv)sv.disabled=!d.n.trim();return}
+  if(d.form==='porsi'||d.form==='pmove'){pPrev();return}
   if(['amt','from','to','acc','date'].includes(el.dataset.f))updatePrev(el.dataset.ctx);
 });
 document.addEventListener('change',e=>{const s=e.target.closest('[data-sel]');if(!s)return;if(s.dataset.sel==='hy')hy=+s.value;else hm=+s.value;renderRiwayat()});
@@ -599,14 +723,14 @@ $('#file').addEventListener('change',e=>{
     const d=JSON.parse(r.result);if(!d||!Array.isArray(d.accounts)||!Array.isArray(d.tx))throw 0;
     const base=fresh(),n={accounts:d.accounts.map(a=>({id:String(a.id),name:String(a.name||'').slice(0,20),emo:String(a.emo||'🏦').slice(0,4),open:Math.round(Number(a.open)||0)})),
       tx:d.tx.map(t=>({id:String(t.id||uid()),t:t.t,amt:Math.round(Number(t.amt)),acc:String(t.acc),...(t.to?{to:String(t.to)}:{}),cat:t.cat?String(t.cat).slice(0,16):undefined,emo:t.emo?String(t.emo).slice(0,4):undefined,note:String(t.note||'').slice(0,80),date:String(t.date)})).filter(t=>['exp','inc','trf','inv','wd'].includes(t.t)),
-      cats:d.cats&&d.cats.exp&&d.cats.inc?d.cats:base.cats,invOpen:Math.round(Number(d.invOpen)||0),last:d.last,theme:S.theme};
+      cats:d.cats&&d.cats.exp&&d.cats.inc?d.cats:base.cats,invOpen:Math.round(Number(d.invOpen)||0),last:d.last,theme:S.theme,porsi:pClean(d.porsi)};
     if(n.tx.length!==d.tx.length)throw 0;
     const err=validate(n);if(err){toast('Cadangan ditolak: '+err,true);return}
     S=n;save();drafts.trf=newTrf();drafts.inv=newInv();closeSheet();render();toast(`${n.tx.length} transaksi dipulihkan`);
   }catch(_){toast('File cadangan tidak valid',true)}};r.readAsText(f);
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drafts.sheet)dismiss()});
-let st;$('#pager').addEventListener('scroll',()=>{clearTimeout(st);st=setTimeout(()=>{const p=$('#pager'),i=Math.round(p.scrollLeft/p.clientWidth);if(i!==tab||true){tab=i;$$('.nav .t').forEach(b=>b.classList.toggle('on',+b.dataset.tab===i))}},60)},{passive:true});
+let st;$('#pager').addEventListener('scroll',()=>{clearTimeout(st);st=setTimeout(()=>{const p=$('#pager'),i=Math.round(p.scrollLeft/p.clientWidth)-1;if(i!==tab||true){tab=i;$$('.nav .t').forEach(b=>b.classList.toggle('on',+b.dataset.tab===i))}},60)},{passive:true});
 window.addEventListener('resize',()=>setTab(tab,false));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){const d=new Date();if(d.getMonth()+1!==now0.getMonth()+1||d.getFullYear()!==now0.getFullYear()){hy=d.getFullYear();hm=d.getMonth()+1}render()}});
 window.__app={S:()=>S,calc:()=>calc(S),validate:()=>validate(S),parseMoney};
